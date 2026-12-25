@@ -1,3 +1,4 @@
+<<<<<<< ours
 ## v0.39.0 (2025-12-01)
 
 ## v0.38.0 (2025-11-24)
@@ -222,3 +223,6 @@
 - resolve conflicts
 - resolve conflicts
 - fix path syntax in build-python.yml
+=======
+All notable changes to this project are documented in this file.
+>>>>>>> theirs
