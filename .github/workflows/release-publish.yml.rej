@@ -1,0 +1,179 @@
+diff a/.github/workflows/release-publish.yml b/.github/workflows/release-publish.yml	(rejected hunks)
+@@ -1,20 +1,23 @@
++# .github/workflows/release-publish.yml
++# Tag-triggered build, verification, publication (stable tags), and GitHub Release.
++
+ name: Publish Release
+ 
+ on:
+   push:
+     tags: ["v*"]
+ 
+-concurrency:
+-  group: publish-release-${{ github.ref_name }}
+-  cancel-in-progress: false
+-
+ permissions:
+   contents: read
+ 
++concurrency:
++  group: release-publish-${{ github.ref_name }}
++  cancel-in-progress: false
++
+ jobs:
+-  validate:
+-    name: Validate the annotated release tag
+-    runs-on: ubuntu-latest
++  release-check-tag:
++    name: Validate Annotated Release Tag
++    runs-on: ubuntu-24.04
+     steps:
+       - name: Check out the tagged commit
+         uses: actions/checkout@v7
+@@ -23,78 +26,110 @@ jobs:
+ 
+       - name: Set up uv
+         uses: astral-sh/setup-uv@v6
++        with:
++          enable-cache: true
+ 
++      - name: Set up Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: "3.10"
+ 
+-      - name: Validate release metadata
+-        run: uv run --locked nox -s validate-release
++      - name: Validate release metadata and locks
++        run: uv run --locked --only-group automation nox -s release-check -- --expected-sha "${{ github.sha }}"
+ 
+       - name: Fetch main release ancestry
+         run: git fetch origin main:refs/remotes/origin/main --tags
+ 
+       - name: Validate the annotated tag
+-        run: uv run --locked nox -s validate-release-tag -- "${{ github.ref_name }}"
++        run: uv run --locked --only-group automation nox -s release-check-tag -- "${{ github.ref_name }}" --expected-sha "${{ github.sha }}"
+ 
+   build:
+-    name: Build release artifacts
+-    needs: validate
++    name: Build and Bundle Release Artifacts
++    needs: release-check-tag
++    permissions:
++      contents: read
+     uses: ./.github/workflows/release-build.yml
+     with:
+       ref: ${{ github.sha }}
+       artifact-prefix: release
+ 
+-  bundle:
+-    name: Assemble the checked artifacts
+-    needs: build
+-    runs-on: ubuntu-latest
++  release-notes:
++    name: Render Release Notes
++    needs: release-check-tag
++    runs-on: ubuntu-24.04
+     steps:
+-      - name: Download every checked artifact
+-        uses: actions/download-artifact@v4
++      - name: Check out the tagged commit
++        uses: actions/checkout@v7
+         with:
+-          pattern: release-*
+-          path: dist
+-          merge-multiple: true
++          fetch-depth: 0
+ 
+       - name: Set up uv
+         uses: astral-sh/setup-uv@v6
++        with:
++          enable-cache: true
++
++      - name: Set up Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: "3.10"
+ 
+-      - name: Validate distribution metadata
+-        run: uvx twine check --strict dist/*.whl dist/*.tar.gz
++      - name: Render release notes
++        run: uv run --locked --only-group automation nox -s release-notes -- "${{ github.ref_name }}" release-notes.md
+ 
+-      - name: Upload the release bundle
++      - name: Upload release notes
+         uses: actions/upload-artifact@v4
+         with:
+-          name: release-bundle
+-          path: |
+-            dist/*.whl
+-            dist/*.tar.gz
++          name: release-notes
++          path: release-notes.md
+           if-no-files-found: error
+-          retention-days: 30
++          retention-days: 14
+ 
+-
+-  pypi:
+-    name: Publish Python distributions
++  publish-python:
++    name: Publish Python Distributions to PyPI
++    if: ${{ !contains(github.ref_name, '-rc.') }}
+     needs:
+-      - bundle
+-
+-    runs-on: ubuntu-latest
++      - release-check-tag
++      - build
++      - release-notes
++    runs-on: ubuntu-24.04
+     environment: pypi
+     permissions:
+       contents: read
+       id-token: write
+     steps:
+-      - name: Download the release bundle
++      - name: Check out the tagged commit
++        uses: actions/checkout@v7
++        with:
++          fetch-depth: 0
++
++      - name: Set up uv
++        uses: astral-sh/setup-uv@v6
++        with:
++          enable-cache: true
++
++      - name: Set up Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: "3.10"
++
++      - name: Download verified release bundle
+         uses: actions/download-artifact@v4
+         with:
+           name: release-bundle
+-          path: dist
++          path: release-bundle
+ 
+-      - name: Publish to PyPI with trusted publishing
+-        uses: pypa/gh-action-pypi-publish@release/v1
++      - name: Publish verified Python distributions to PyPI
++        run: uv run --locked --only-group automation nox -s publish-python -- --index pypi --trusted-publishing always release-bundle/python/*
+ 
+-  github-release:
+-    name: Create the GitHub Release
+-    needs: pypi
+-    runs-on: ubuntu-latest
++  release-page:
++    name: Create GitHub Release
++    needs:
++      - release-check-tag
++      - build
++      - release-notes
++      - publish-python
++    if: ${{ always() && !cancelled() && needs.release-check-tag.result == 'success' && needs.build.result == 'success' && needs.release-notes.result == 'success' && (needs.publish-python.result == 'success' || (contains(github.ref_name, '-rc.') && needs.publish-python.result == 'skipped')) }}
++    runs-on: ubuntu-24.04
+     permissions:
+       contents: write
+     steps:

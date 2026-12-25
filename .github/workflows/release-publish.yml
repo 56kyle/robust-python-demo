@@ -215,19 +215,19 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v6
-
-      - name: Download the published artifacts
+      - name: Download verified release bundle
         uses: actions/download-artifact@v4
         with:
           name: release-bundle
-          path: dist
+          path: release-bundle
 
-      - name: Render release notes with Commitizen
-        run: uv run --locked nox -s release-notes -- "${{ github.ref_name }}" release-notes.md
+      - name: Download rendered release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: .
 
-      - name: Create the GitHub Release
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" --verify-tag --title "${{ github.ref_name }}" --notes-file release-notes.md dist/*
+        run: gh release create "${{ github.ref_name }}" ${{ contains(github.ref_name, '-rc.') && '--prerelease' || '' }} --verify-tag --title "${{ github.ref_name }}" --notes-file release-notes.md release-bundle/python/* release-bundle/SHA256SUMS
