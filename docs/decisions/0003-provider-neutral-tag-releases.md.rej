@@ -1,9 +1,0 @@
-diff a/docs/decisions/0003-provider-neutral-tag-releases.md b/docs/decisions/0003-provider-neutral-tag-releases.md	(rejected hunks)
-@@ -1,6 +1,6 @@
- # Provider-neutral tag releases
- 
--- Status: accepted
-+- Status: accepted (amended by [ADR 0004](0004-automated-multi-provider-releases-and-ci-defaults.md))
- - Date: 2026-12-25
- - Decision makers: project maintainers
- - Consulted: contributors

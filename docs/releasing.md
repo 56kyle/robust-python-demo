@@ -1,113 +1,100 @@
 # Releasing
 
-This project uses one release process locally and in GitHub Actions. A release pull request validates code that has no registry credentials. Publication starts only after GitHub merges that pull request into `main`.
+This project uses Commitizen as the version and changelog authority. Nox exposes the same validation, build, bundling, and publication commands locally and in CI. An annotated `v*` tag on a merged `main` commit triggers automated release publication across GitHub, GitLab, and Bitbucket.
+
+Stable tags (`vX.Y.Z`) publish to PyPI. Release candidate tags (`vX.Y.Z-rc.N`) run the full build, smoke-test, and bundle pipeline without publishing to immutable registries.
+
+## Local interfaces
+
+Run these commands through the locked automation launcher on every provider:
+
+```console
+uv run --locked --only-group automation nox -s release-preview
+uv run --locked --only-group automation nox -s release-prepare -- <major|minor|patch|version> [--prerelease rc]
+uv run --locked --only-group automation nox -s release-check
+uv run --locked --only-group automation nox -s release-tag
+uv run --locked --only-group automation nox -s release-check-tag -- <tag>
+uv run --locked --only-group automation nox -s release-notes -- <version-or-tag> release-notes.md
+uv run --locked --only-group automation nox -s build-python-sdist -- --out-dir dist/sdist
+uv run --locked --only-group automation nox -s build-python-wheel -- --out-dir dist/wheels/<case> [--python <version>] [--target <triple>]
+uv run --locked --only-group automation nox -s check-python-artifact -- <wheel-or-sdist> --python <version>
+uv run --locked --only-group automation nox -s release-bundle -- --sdist-dir dist/sdist --wheels-dir dist/wheels --out-dir release-bundle --expected-case <case>
+uv run --locked --only-group automation nox -s publish-python -- --index <pypi|testpypi> release-bundle/python/*  # pass explicit file paths in Windows PowerShell
+```
+
+Commitizen uses SemVer 2 source syntax (`1.2.3` or `1.2.3-rc.1`). Python distribution filenames normalize prereleases to PEP 440 (`1.2.3rc1`).
 
 ## Repository setup
 
-Complete this setup before the first release.
+Complete these steps before pushing the first release tag:
 
-1. Protect the `main` and `develop` branches.
-   - Require pull requests and required checks.
-   - Prevent force pushes and deletion.
-   - Permit the release workflow to create `backmerge/*` branches.
-2. Add a `v*` tag ruleset.
-   - Prevent update and deletion of release tags.
-   - GitHub cannot grant bypass to a workflow-file identity. Ruleset bypass is actor- or app-based.
-   - Gate normal automation through the `release-tag` environment and allow designated maintainers to create recovery tags.
-   - See [GitHub's ruleset documentation](https://docs.github.com/en/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization).
-3. Create these GitHub environments:
+1. Protect `main` and `develop` (require PR/MR review, require CI checks, block force pushes and deletion).
+2. Protect `v*` tags against update and deletion.
+3. Keep registry credentials out of pull-request and merge-request pipelines.
+4. Require a `main` to `develop` backmerge after every release or hotfix before starting the next release.
 
-   - `testpypi`
-   - `release-tag`
-   - `pypi`
 
-4. Add required reviewers and deployment-branch restrictions to each environment.
-   - Required reviewers for private repositories are unavailable on some GitHub plans. Confirm the features available to the organization in [GitHub's environment documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
-5. Configure trusted publishers.
+### GitHub setup
 
-   - On TestPyPI and PyPI, select this GitHub repository, `finalize-release.yml`, and the matching environment name.
+Create a protected `pypi` environment. Configure PyPI to trust `.github/workflows/release-publish.yml` with the matching environment name. The workflow uses GitHub OIDC Trusted Publishing and requires no long-lived registry tokens.
 
-6. In **Settings > Actions > General**, allow GitHub Actions to create pull requests.
-   - The backmerge uses the ephemeral `GITHUB_TOKEN`.
-   - Workflows started by its pull request require maintainer approval. See [repository Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) and [workflow trigger behavior](https://docs.github.com/en/enterprise-cloud%40latest/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+All five runner platforms (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `macos-15-intel`, `windows-2022`) are enabled by default for public repositories. Review private-repository runner billing before making every matrix row mandatory on a private repo.
 
-The release matrix uses `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-15-intel`,
-`macos-15`, and `windows-latest`. GitHub documents Linux ARM hosted runners as
-public preview. Runner availability, architecture, private-repository billing,
-and included minutes can change; review the [hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) before enabling required checks.
 
-Release bundles are retained for 30 days. The native matrix and retained bundle
-consume Actions minutes and artifact storage. Dependabot updates the immutable
-action revisions used by every generated GitHub workflow.
 
-The workflows use GitHub OpenID Connect tokens. Do not add long-lived PyPI or crates.io tokens.
 
-## Prepare a release
+## Prepare a release or hotfix
 
-Start from a clean `develop` branch.
+For a planned release from `develop` (or a hotfix from `main`):
 
 ```console
-git switch develop
+git switch develop        # or: git switch main
 git pull --ff-only
-uv run --locked nox -s prepare-release -- <increment-or-version>
+git switch -c release/<version>   # or: hotfix/<version>
+uv run --locked --only-group automation nox -s release-prepare -- <major|minor|patch|version>
+uv run --locked --only-group automation nox -s release-check
 ```
 
-The command creates `release/<version>`, synchronizes the Python and Cargo metadata, updates `CHANGELOG.md`, validates the result, and creates the release preparation commit. It stages only release-owned metadata and lockfiles. If preparation fails, it leaves the branch and generated evidence in place for inspection; it does not reset, clean, switch branches, or delete the release branch. Push the branch and open a pull request into `main`.
+`release-prepare` calculates the version once and notifies `release-prepare-python` so `pyproject.toml`, `uv.lock`, `CHANGELOG.md` stay synchronized. It does not commit, tag, or push.
 
-The **Release Check** workflow performs the same validation. It also builds and smoke-tests every release artifact. It cannot tag or publish.
+Review the diff, commit the release files, push the branch, and open a PR/MR into `main`. Review CI validates metadata, builds and smoke-tests all active distributions, renders `release-notes.md`, and assembles `release-bundle` without registry credentials. Maintainers can also trigger the same read-only review pipeline manually (`workflow_dispatch` on `Release Check`).
 
-## Finalize a release
+## Tag and publish
 
-Merge the release pull request after its required checks pass. The **Finalize Release** workflow then performs these operations in order:
-
-1. Validate the exact merge commit.
-2. Build the complete artifact matrix once for that workflow run.
-3. Publish the files to TestPyPI and verify their names, metadata, and hashes.
-4. Create annotated tag `v<version>` at the validated commit.
-5. Publish the configured crates.io package.
-6. Publish the same Python files to PyPI.
-7. Create the GitHub release from the committed changelog section.
-8. Open a `main` to `develop` backmerge pull request.
-
-TestPyPI is a required gate. A TestPyPI failure stops tag creation and every production publication.
-
-With `abi3`, each platform produces one wheel by accepting Python's limited API.
-With `cpython`, each platform produces one wheel for every configured Python
-version. Each native wheel is installed and smoke-tested on its build runner.
-Registry verification later installs only a wheel compatible with the verification
-runner; it verifies every other downloaded file by filename, metadata, size, and
-hash.
-
-Publication across services is not atomic. The tag and, when enabled, the Rust
-crate can exist before a later PyPI failure. The workflow intentionally does not
-create the GitHub Release until all configured production registries succeed.
-
-## Recovery
-
-Rerun the failed job after you correct an environment or service problem. Each registry check permits an existing file only when its filename, version, metadata, and hash match the release manifest. If an immutable registry file conflicts, stop and prepare a new version.
-
-Use the **Finalize Release** manual dispatch when the automatic run cannot resume. Supply the version without `v` and the full 40-character commit ID. A maintainer can also push an annotated `v*` tag at the validated commit to start the recovery path. Both routes repeat validation and TestPyPI verification.
-
-Use these failure-specific rules:
-
-- **Build or validation failure:** Correct the release branch and update the release pull request. Do not publish manually.
-- **TestPyPI failure before tag creation:** Correct the environment or trusted publisher, then rerun. If TestPyPI contains a conflicting file, use a new version.
-- **Tag failure:** Confirm the `release-tag` environment and tag ruleset. Never move or replace an existing release tag.
-- **crates.io or PyPI failure:** Keep the tag. Correct the publisher configuration and rerun from the same commit. Reuse the retained release bundle.
-- **Expired release bundle:** Rebuild from the exact commit. Existing registry files must match the rebuilt filenames, metadata, and hashes. Nondeterministic bytes can require a new version.
-- **GitHub release failure:** Rerun after all configured registries contain matching artifacts. An existing release must match the exact tag target, title, changelog note bytes, and complete asset set; automation never edits or clobbers it.
-- **Backmerge conflict:** Merge `main` into a branch based on `develop`, resolve the conflict locally, and open the backmerge pull request manually.
-- **Automation pull request waits for checks:** Approve the GitHub Actions run for the backmerge pull request. The workflow intentionally uses `GITHUB_TOKEN` instead of a personal token or GitHub App.
-
-For local tag recovery, validate the exact target before you push it:
+After the PR/MR merges into `main` and ordinary checks pass on `main`:
 
 ```console
-uv run --locked nox -s finalize-release -- <version> <full-commit-id>
-git push origin refs/tags/v<version>
+git switch main
+git pull --ff-only
+uv run --locked --only-group automation nox -s release-tag
+uv run --locked --only-group automation nox -s release-check-tag -- v<version>
+git push origin v<version>
 ```
 
-Do not use local registry publication as a recovery shortcut. The protected workflow owns TestPyPI, PyPI, crates.io, and GitHub release publication.
+Pushing the annotated tag starts automated publication:
 
-The release manifest proves file identity and integrity. It is not signed
-provenance, an SBOM, or a GitHub artifact attestation. See [GitHub's artifact
-attestation documentation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) if those controls become requirements.
+- **Stable (`vX.Y.Z`):** Validates the tag and commit, builds and smoke-tests every active distribution, assembles `release-bundle/python/` and `release-bundle/SHA256SUMS`, publishes to PyPI, and creates the provider Release page.
+- **Release candidate (`vX.Y.Z-rc.N`):** Runs the same build, smoke-test, and bundle pipeline, skips PyPI, and creates a GitHub Prerelease with the verified wheels and notes attached.
+
+## Optional TestPyPI rehearsal
+
+TestPyPI is not a mandatory CI gate. To rehearse an upload manually against TestPyPI:
+
+```console
+uv run --locked --only-group automation nox -s publish-python -- --index testpypi release-bundle/python/*
+```
+
+On Windows PowerShell (which does not expand `*` for native commands), pass explicit artifact paths such as `(Get-ChildItem release-bundle/python/*).FullName`.
+
+## Recover a partial release
+
+Registry versions are immutable. Never rebuild different bytes under an already published version.
+
+- **Failed before upload:** Fix on a branch, merge, and cut a new version if the tag was pushed.
+- **Partial PyPI upload:** Download `release-bundle` and compare uploaded filenames and SHA-256 digests against `release-bundle/SHA256SUMS`. Upload only missing files from the identical bundle; stop on any digest mismatch and cut a new version. Never apply unconditional `--skip-existing`.
+- **One registry succeeded and another failed:** Keep the tag and complete only the missing publisher (`publish-python` from the retained bundle or `publish-rust` from the tagged commit).
+- **Release page failed after publication:** Create the release page manually for the existing tag using `release-notes.md` and `release-bundle/python/*` without republishing.
+
+## Backmerge to `develop`
+
+After every release or hotfix merges into `main`, open a `main` → `develop` pull request or merge request. Do not start the next release until the release tag is reachable from `develop`.

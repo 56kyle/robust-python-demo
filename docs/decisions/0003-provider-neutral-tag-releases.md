@@ -1,6 +1,6 @@
 # Provider-neutral tag releases
 
-- Status: accepted
+- Status: accepted (amended by [ADR 0004](0004-automated-multi-provider-releases-and-ci-defaults.md))
 - Date: 2026-08-28
 - Decision makers: project maintainers
 - Consulted: contributors

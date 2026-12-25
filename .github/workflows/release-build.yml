@@ -19,19 +19,87 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.name }}
+  build-python-sdist:
+    name: Build and Smoke-Test Python sdist
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up automation Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install minimum smoke-test Python
+        run: uv python install "3.10"
+
+      - name: Build and smoke-test source distribution
+        run: uv run --locked --only-group automation nox -s build-python-sdist -- --out-dir dist/sdist
+
+      - name: Upload checked source distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-sdist
+          path: dist/sdist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  build-python-wheel:
+    name: Build and Smoke-Test ${{ matrix.case }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Python distributions
-            runner: ubuntu-latest
-            python: "3.14"
-            artifact-kind: all
-            command: uv run --locked nox -s build-release -- --kind all --out-dir dist
+          - case: python-any-py310
+            runner: ubuntu-24.04
+            python: "3.10"
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up automation Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install build and smoke-test Python
+        run: uv python install "${{ matrix.python }}"
+
+      - name: Build and smoke-test wheel
+        run: uv run --locked --only-group automation nox -s build-python-wheel -- --out-dir "dist/wheels/${{ matrix.case }}" --python "${{ matrix.python }}"
+
+      - name: Upload checked wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-wheel-${{ matrix.case }}
+          path: dist/wheels/${{ matrix.case }}/*.whl
+          if-no-files-found: error
+          retention-days: 14
+
+  release-bundle:
+    name: Assemble Verified Release Bundle
+    needs:
+      - build-python-sdist
+      - build-python-wheel
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the exact release commit
         uses: actions/checkout@v7

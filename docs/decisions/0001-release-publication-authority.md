@@ -1,6 +1,6 @@
 # Release publication authority
 
-- Status: accepted
+- Status: superseded by [ADR 0003](0003-provider-neutral-tag-releases.md)
 - Date: 2026-08-14
 - Decision makers: project maintainers
 - Consulted: contributors
