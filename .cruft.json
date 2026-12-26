@@ -1,6 +1,6 @@
 {
   "template": "C:\\Users\\56kyl\\source\\repos\\cookiecutter-robust-python",
-  "commit": "e33e1e6e14ecd9fd2f625e6b15731f05c6692765",
+  "commit": "686cc31aa8550420c828115a7fc7335c6e0a72f5",
   "checkout": null,
   "context": {
     "cookiecutter": {
@@ -25,7 +25,7 @@
       "license": "MIT",
       "development_status": "Development Status :: 1 - Planning",
       "_template": "C:\\Users\\56kyl\\source\\repos\\cookiecutter-robust-python",
-      "_commit": "e33e1e6e14ecd9fd2f625e6b15731f05c6692765",
+      "_commit": "686cc31aa8550420c828115a7fc7335c6e0a72f5",
       "_min_python_version_minor_int": 10,
       "_max_python_version_minor_int": 14,
       "python_versions": [

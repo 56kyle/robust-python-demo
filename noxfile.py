@@ -88,7 +88,7 @@ def _run_release_tool(session: Session, command: str, *extra_args: str) -> None:
 @nox.session(python=False, name="setup-venv")
 def setup_venv(session: Session) -> None:
     """Set up the project's virtual environment and lockfiles."""
-    session.run("python", SCRIPTS_FOLDER / "setup-venv.py", REPO_ROOT, "-p", MIN_PYTHON_VERSION, external=True)
+    session.run("python", SCRIPTS_FOLDER / "setup-venv.py", REPO_ROOT, "-p", DEFAULT_PYTHON_VERSION, external=True)
 
 
 @nox.session(python=False, name="setup-git")
