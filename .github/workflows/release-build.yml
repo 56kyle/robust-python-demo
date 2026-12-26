@@ -1,0 +1,141 @@
+# .github/workflows/release-build.yml
+# Reusable release build, isolated smoke test, and bundle assembly workflow.
+
+name: Release Build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Exact commit SHA to build
+        required: true
+        type: string
+      artifact-prefix:
+        description: Prefix for uploaded artifact names
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-python-sdist:
+    name: Build and Smoke-Test Python sdist
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up automation Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install minimum smoke-test Python
+        run: uv python install "3.10"
+
+      - name: Build and smoke-test source distribution
+        run: uv run --locked --only-group automation nox -s build-python-sdist -- --out-dir dist/sdist
+
+      - name: Upload checked source distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-sdist
+          path: dist/sdist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  build-python-wheel:
+    name: Build and Smoke-Test ${{ matrix.case }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: python-any-py314
+            runner: ubuntu-24.04
+            python: "3.14"
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up automation Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install build and smoke-test Python
+        run: uv python install "${{ matrix.python }}"
+
+      - name: Build and smoke-test wheel
+        run: uv run --locked --only-group automation nox -s build-python-wheel -- --out-dir "dist/wheels/${{ matrix.case }}" --python "${{ matrix.python }}"
+
+      - name: Upload checked wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-wheel-${{ matrix.case }}
+          path: dist/wheels/${{ matrix.case }}/*.whl
+          if-no-files-found: error
+          retention-days: 14
+
+  release-bundle:
+    name: Assemble Verified Release Bundle
+    needs:
+      - build-python-sdist
+      - build-python-wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Download source distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-sdist
+          path: dist/sdist
+
+      - name: Download wheel (python-any-py314)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-wheel-python-any-py314
+          path: dist/wheels/python-any-py314
+
+      - name: Verify completeness and assemble release bundle
+        run: uv run --locked --only-group automation nox -s release-bundle -- --sdist-dir dist/sdist --wheels-dir dist/wheels --out-dir release-bundle --expected-sha "${{ inputs.ref }}" --expected-case python-any-py314
+
+      - name: Upload verified release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-bundle
+          path: release-bundle/
+          if-no-files-found: error
+          retention-days: 14

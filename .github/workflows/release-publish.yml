@@ -1,0 +1,156 @@
+# .github/workflows/release-publish.yml
+# Tag-triggered build, verification, publication (stable tags), and GitHub Release.
+
+name: Publish Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-publish-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release-check-tag:
+    name: Validate Annotated Release Tag
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Validate release metadata and locks
+        run: uv run --locked --only-group automation nox -s release-check -- --expected-sha "${{ github.sha }}"
+
+      - name: Fetch main release ancestry
+        run: git fetch origin main:refs/remotes/origin/main --tags
+
+      - name: Validate the annotated tag
+        run: uv run --locked --only-group automation nox -s release-check-tag -- "${{ github.ref_name }}" --expected-sha "${{ github.sha }}"
+
+  build:
+    name: Build and Bundle Release Artifacts
+    needs: release-check-tag
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-build.yml
+    with:
+      ref: ${{ github.sha }}
+      artifact-prefix: release
+
+  release-notes:
+    name: Render Release Notes
+    needs: release-check-tag
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Render release notes
+        run: uv run --locked --only-group automation nox -s release-notes -- "${{ github.ref_name }}" release-notes.md
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-python:
+    name: Publish Python Distributions to PyPI
+    if: ${{ !contains(github.ref_name, '-rc.') }}
+    needs:
+      - release-check-tag
+      - build
+      - release-notes
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Download verified release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: release-bundle
+
+      - name: Publish verified Python distributions to PyPI
+        run: uv run --locked --only-group automation nox -s publish-python -- --index pypi --trusted-publishing always release-bundle/python/*
+
+  release-page:
+    name: Create GitHub Release
+    needs:
+      - release-check-tag
+      - build
+      - release-notes
+      - publish-python
+    if: ${{ always() && !cancelled() && needs.release-check-tag.result == 'success' && needs.build.result == 'success' && needs.release-notes.result == 'success' && (needs.publish-python.result == 'success' || (contains(github.ref_name, '-rc.') && needs.publish-python.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download verified release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: release-bundle
+
+      - name: Download rendered release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: .
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" ${{ contains(github.ref_name, '-rc.') && '--prerelease' || '' }} --verify-tag --title "${{ github.ref_name }}" --notes-file release-notes.md release-bundle/python/* release-bundle/SHA256SUMS

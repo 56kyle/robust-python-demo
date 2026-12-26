@@ -5,21 +5,24 @@ updates:
     target-branch: "develop"
     schedule:
       interval: weekly
-  - package-ecosystem: pip
-    directory: "/.github/workflows"
-    target-branch: "develop"
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: "/docs"
-    target-branch: "develop"
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
+      day: monday
+      time: "07:00"
+      timezone: "UTC"
+
+  - package-ecosystem: uv
     directory: "/"
     target-branch: "develop"
     schedule:
       interval: weekly
-    versioning-strategy: lockfile-only
-    allow:
-      - dependency-type: "all"
+      day: monday
+      time: "07:00"
+      timezone: "UTC"
+
+  - package-ecosystem: pre-commit
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: "UTC"

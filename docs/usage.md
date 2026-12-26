@@ -1,7 +1,7 @@
 # Usage
 
 ```{eval-rst}
-.. typer:: robust_python_demo.__main__:main
+.. typer:: robust_python_demo.__main__:app
     :prog: robust-python-demo
-    :nested: full
+    :show-nested:
 ```
