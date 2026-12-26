@@ -84,10 +84,10 @@ We welcome pull requests! For significant changes, it's best to open an issue fi
    uv run --locked --only-group automation nox -s test
 
    # Run tests for a specific Python version
-   uv run --locked --only-group automation nox -s test-python-3.10
+   uv run --locked --only-group automation nox -s test-python-3.14
 
    # Run a specific test file
-   uv run --locked --only-group automation nox -s test-python-3.10 -- tests/unit_tests/test_specific.py
+   uv run --locked --only-group automation nox -s test-python-3.14 -- tests/unit_tests/test_specific.py
    ```
 
 4. **Check code quality:**

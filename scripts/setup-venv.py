@@ -23,7 +23,7 @@ def main() -> None:
 def get_parser() -> argparse.ArgumentParser:
     """Creates the argument parser for setup-venv."""
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        prog="setup-venv", usage="python ./scripts/setup-venv.py . -p '3.10'"
+        prog="setup-venv", usage="python ./scripts/setup-venv.py . -p '3.14'"
     )
     parser.add_argument(
         "path",
@@ -35,7 +35,7 @@ def get_parser() -> argparse.ArgumentParser:
         "-p",
         "--python",
         dest="python_version",
-        default="3.10",
+        default="3.14",
         help="The Python version that will serve as the main working version used by the IDE.",
     )
     return parser
