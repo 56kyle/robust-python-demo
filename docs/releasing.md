@@ -55,7 +55,7 @@ uv run --locked --only-group automation nox -s release-prepare -- <major|minor|p
 uv run --locked --only-group automation nox -s release-check
 ```
 
-`release-prepare` calculates the version once and notifies `release-prepare-python` so `pyproject.toml`, `uv.lock`, `CHANGELOG.md` stay synchronized. It does not commit, tag, or push.
+`release-prepare` calculates the next version once through `scripts.release_tools prepare` and updates `pyproject.toml`, `uv.lock`, `CHANGELOG.md` in a single pass (`release-prepare-python` remain available individually). It does not commit, tag, or push.
 
 Review the diff, commit the release files, push the branch, and open a PR/MR into `main`. Review CI validates metadata, builds and smoke-tests all active distributions, renders `release-notes.md`, and assembles `release-bundle` without registry credentials. Maintainers can also trigger the same read-only review pipeline manually (`workflow_dispatch` on `Release Check`).
 
