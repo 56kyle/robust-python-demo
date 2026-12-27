@@ -69,6 +69,9 @@ robust-python-demo = "robust_python_demo.__main__:app"
 Homepage = "https://github.com/robust-python/robust-python-demo"
 Repository = "https://github.com/robust-python/robust-python-demo"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.uv]
 exclude-newer = "1 week"
 
